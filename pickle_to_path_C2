@@ -1,0 +1,81 @@
+import pandas as pd
+import numpy as np
+import os
+from scipy.interpolate import interp1d
+
+
+C1_cal_path = r'C:\Users\rauls\Desktop\Lab\Programas_analisis_CERN\Datos\Calibration.txt'
+C2_cal_path = r'C:\Users\rauls\Desktop\Lab\Programas_analisis_CERN\Datos\S1_cal.txt'
+
+C1_cal = np.loadtxt(C1_cal_path)
+C2_cal = np.loadtxt(C2_cal_path)
+
+ratio_calibraciones_directo = C2_cal[:, 1] / C1_cal[:, 1]
+
+mask = np.isfinite(ratio_calibraciones_directo)
+
+interp_ratio = interp1d(
+    C1_cal[:, 0][mask],                      # x = longitudes de onda conocidas
+    ratio_calibraciones_directo[mask],        # y = ratio correspondiente
+    kind='cubic',                       # tipo de interpolación ('linear', 'quadratic', 'cubic', etc.)
+    fill_value='extrapolate',           # permite extrapolar fuera del rango
+)
+
+# ratio_interpolado = interp_ratio(wavelength_new_cal)
+
+# ── Rutas ────────────────────────────────────────────────────────────────────
+PICKLE_PATH = r"C:\Users\rauls\Desktop\Lab\Programas_analisis_CERN\Datos\Dataframe_Spectra_ArCF4_water_corrected"
+OUTPUT_ROOT = r"C:\Users\rauls\Desktop\Lab\Programas_analisis_CERN\Datos\Spectra_Pablo\CF4"
+
+# ── Limpia strings para nombres de carpeta válidos en Windows ─────────────────
+def safe(val):
+    return str(val).replace("/", "_").replace("\\", "_").replace(":", "_").replace('.', '-')
+
+# ── Carga del pickle ──────────────────────────────────────────────────────────
+print("Cargando pickle...")
+df = pd.read_pickle(PICKLE_PATH)
+print(f"  {len(df)} filas cargadas.")
+
+
+# ── Recorre todas las filas ───────────────────────────────────────────────────
+for idx, row in df.iterrows():
+    conc     = row['CF4 Concentration']
+    pressure = row['Pressure']
+    tube     = row['Tube Intensity']
+    voltage  = row['Voltages']
+    current  = row['Currents']
+    spectrum = row['Data']  # array (N, 2)
+
+    wavelength = spectrum[:, 0]
+    intensity  = spectrum[:, 1] * interp_ratio(wavelength)
+
+    # ── Formato de valores numéricos ─────────────────────────────────────────
+    conc    = int(conc)    if float(conc).is_integer()    else conc
+    voltage = int(voltage) if float(voltage).is_integer() else voltage
+    current = int(current) if float(current).is_integer() else current
+    pressure = int(pressure) if float(pressure).is_integer() else pressure
+
+    v_str = f"{voltage}V"
+    c_str = f"{current}uA"
+
+    # ── Nombre del CSV (igual que en Results_C1) ──────────────────────────────
+    csv_name = f"{v_str}-0.97uA-calibratedResults.csv"
+
+    # ── Ruta: OUTPUT_ROOT/conc/P/tube/voltage/Results_C2/ ────────────────────
+    dir_path = os.path.join(
+        OUTPUT_ROOT,
+        safe(conc),
+        safe(pressure) + '_bar',
+        safe(tube),
+        safe(v_str),
+        "Results_C2",
+    )
+    os.makedirs(dir_path, exist_ok=True)
+
+    csv_path = os.path.join(dir_path, csv_name)
+
+    # ── Guarda el CSV ─────────────────────────────────────────────────────────
+    pd.DataFrame({'wavelength': wavelength, 'intensity': intensity}).to_csv(csv_path, index=False)
+    print(f"  [{idx}] Guardado: {csv_path}")
+
+print("\n✅ Proceso completado.")

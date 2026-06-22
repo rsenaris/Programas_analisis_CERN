@@ -1,0 +1,2 @@
+bgAveragedFiles,averagedFiles,selectionMaskStartIndex,selectionMaskEndIndex,selectionMaskMeanCutLower,selectionMaskMeanCutUpper,numberWavelengths,numberFiles,numberFilesBG
+1,2,1150,1300,-1000000.0,850000000.0,2048,-1,-1
